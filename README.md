@@ -1,6 +1,6 @@
 # Divvy
 
-최애만 골라 함께 나누는 분철 웹앱. React(Vite) + Supabase + Vercel.
+최애만 골라 함께 나누는 분철 웹앱
 
 ## 배포하기
 
