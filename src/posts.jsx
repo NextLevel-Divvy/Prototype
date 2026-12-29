@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpDown, Bookmark, Check, Plus, Search, Share2, X, ImageOff, Sparkles } from 'lucide-react'
 import { rpc, upload, photoUrl, demo } from './api'
 import { GROUPS, findGroup, detectGroup } from './groups'
-import { Action, Avatar, Badge, Face, Pending, PostBadge, Sheet, STATUS, Top, ago, back, go, toast, useLoad, won } from './ui'
+import { Action, Avatar, Badge, Face, Pending, PostBadge, Sheet, STATUS, Top, ago, back, go, swap, toast, useLoad, won } from './ui'
 import { GroupDot } from './account'
 
 export const Thumb = ({ path }) => path ? <img className="thumb" src={photoUrl(path)} alt="" loading="lazy" /> : <span className="thumb none"><ImageOff size={20} /></span>
@@ -98,8 +98,8 @@ export function JoinForm({ id, slot }) {
       <details><summary>자세히 보기</summary><p>항목: 받는 분 이름, 전화번호, 편의점 지점명, 요청사항<br />목적: 분철 상품 배송과 연락<br />제공받는 사람: 이 분철의 총대 {p.seller_nick}님<br />보관: 참여가 취소되면 바로, 거래가 끝나면 30일 뒤부터 삭제<br />동의하지 않을 수 있지만, 배송 정보가 없으면 참여할 수 없어요.</p></details></div>
     <Action disabled={!f.ok || !f.recipient.trim() || !f.phone.trim() || !f.store.trim()} run={async () => {
       try { await rpc('slot_join', { p_slot: slot, p_recipient: f.recipient, p_phone: f.phone.trim(), p_store: f.store, p_request: f.request, p_consent: f.ok }) }
-      catch (e) { if (/먼저 참여|끝난/.test(e.message)) location.replace('#post/' + id); throw e }
-      location.replace('#room/' + id)
+      catch (e) { if (/먼저 참여|끝난/.test(e.message)) swap('post/' + id); throw e }
+      swap('room/' + id)
     }}>참여하고 채팅방 입장</Action>
     <p className="muted">누르는 순간 {s.name} 자리가 예약돼요. 입금 계좌는 채팅방에서 볼 수 있어요.</p></main>
 }
@@ -135,7 +135,7 @@ export function Write({ me }) {
       : acc.bank.trim().length < 2 || acc.holder.trim().length < 2 ? '은행과 예금주를 입력해 주세요.' : !/^[0-9-]{8,25}$/.test(acc.no.trim()) ? '계좌번호를 확인해 주세요.' : ''
     if (bad) throw new Error(bad)
     const id = await rpc('post_create', { p: { title, group_name: group, content, items, shipping: ship, photos, bank: acc.bank, account_no: acc.no, account_holder: acc.holder, slots } })
-    location.replace('#room/' + id)
+    swap('room/' + id)
   }
   return <main className="form"><Top title="게시글 작성" onBack={() => back('')} />
     <section><div className="row"><h2>사진 추가</h2><span className="muted">{photos.length} / 5</span></div><div className="uploads">

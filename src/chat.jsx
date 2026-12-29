@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Image as Img, LogOut, Megaphone, Menu, Navigation, Package, Plus, X, Copy } from 'lucide-react'
 import { sb, rpc, upload, chatPhotoUrl } from './api'
-import { Action, Avatar, Confirm, Pending, PostBadge, Sheet, Top, ago, back, clock, day, go, toast, useLoad, won } from './ui'
+import { Action, Avatar, Confirm, Pending, PostBadge, Sheet, Top, ago, back, clock, day, go, swap, toast, useLoad, won } from './ui'
 import { Thumb } from './posts'
 
 export function Rooms() {
@@ -48,7 +48,10 @@ export function Room({ me, id, menu }) {
   }, [id])
   useLayoutEffect(() => { if (!menu && near.current) end.current?.scrollIntoView() }, [last, menu, tray, !!r])
 
+  // 총대가 참여를 취소하면 이전 화면(계좌, 입금 버튼)을 남겨두지 않습니다.
+  if (/들어갈 수 없/.test(error)) return <><Top title="채팅" onBack={() => go('chats')} /><div className="empty"><p>참여가 취소됐거나 참여 중이 아닌 채팅방이에요.<br />아직 입금하지 않았다면 입금하지 마세요.</p><a className="line" href={'#post/' + id}>분철 글 보기</a></div></>
   if (!r) return <><Top title="채팅" onBack={() => go('chats')} /><Pending error={error} reload={reload} /></>
+  const people = [...new Set(r.joins.map(j => j.buyer))].map(b => r.joins.filter(j => j.buyer === b))
   const mine = r.joins.filter(j => j.buyer === me.id)
   const send = async (kind, body) => { near.current = true; await rpc('message_send', { p_post: id, p_kind: kind, p_body: body }); await reload() }
   const submit = async e => {
@@ -70,10 +73,11 @@ export function Room({ me, id, menu }) {
     <section className="card"><a className="row title" href={'#post/' + id}><Thumb path={r.photos[0]} /><b>{r.title}</b><PostBadge s={r.status} /></a>
       {r.is_seller && live && <div className="two"><button className="gray" onClick={() => setSheet({ k: 'cancelled' })}>거래 취소</button><button className="primary" onClick={() => setSheet({ k: 'done' })}>거래 완료</button></div>}</section>
     {mine.length > 0 && <section className="card"><h2>내 진행상황</h2>{mine.map(j => <Progress key={j.id} j={j} mine={<BuyerActions {...{ j, act, setSheet, status: r.status }} />} />)}</section>}
-    <section className="card"><h2>대화상대 <span className="gold">{new Set([r.seller, ...r.joins.map(j => j.buyer)]).size}</span></h2><ul className="people">
+    <section className="card"><h2>대화상대 <span className="gold">{people.length + 1}</span></h2><ul className="people">
       <li><Avatar host /><div><b>{r.is_seller && <i className="me">나</i>}{r.seller_nick}</b><small>개설자</small></div></li>
-      {r.joins.map(j => <li key={j.id}><Avatar /><div><b>{j.buyer === me.id && <i className="me">나</i>}{j.nick}</b><small>{j.slot} · {progress(j)}</small></div>
-        {r.is_seller && <button className="info" onClick={() => setSheet({ k: 'buyer', id: j.id })}>정보 확인</button>}</li>)}</ul></section>
+      {people.map(js => <li key={js[0].buyer}><Avatar /><div><b>{js[0].buyer === me.id && <i className="me">나</i>}{js[0].nick}</b>
+        {js.map(j => <div className="seat" key={j.id}><small>{j.slot} · {progress(j)}</small>
+          {r.is_seller && <button className="info" aria-label={`${j.nick} ${j.slot} 정보 확인`} onClick={() => setSheet({ k: 'buyer', id: j.id })}>정보 확인</button>}</div>)}</div></li>)}</ul></section>
     {!r.is_seller && <button className="card leave" onClick={() => setSheet({ k: 'leave' })}><LogOut size={20} />채팅방 나가기</button>}
   </div>{sheets}</main>
 
@@ -119,9 +123,9 @@ function Sheets({ r, sheet, setSheet, act, mine, live, id }) {
     {active.length ? active.map(x => <div className="progress" key={x.id}><b>{x.nick} <span className="muted">{x.slot}</span></b>{live ? <Track j={x} act={act} /> : <p>{x.tracking}</p>}</div>) : <p>아직 참여자가 없어요.</p>}</Sheet>
   if (sheet.k === 'done') return <Confirm title="거래를 완료할까요?" body="모집이 닫히고 되돌릴 수 없어요. 배송 정보는 30일 뒤부터 삭제돼요." label="거래 완료" onClose={close} run={() => act('post_finish', { p_post: id, p_status: 'done' })} />
   if (sheet.k === 'cancelled') return <Confirm danger title="거래를 취소할까요?" body={(paid ? `입금했거나 입금을 알린 참여가 ${paid}건 있어요. 환불은 직접 해주셔야 해요. ` : '') + '모든 참여가 취소되고 배송 정보가 삭제되며, 되돌릴 수 없어요.'} label="거래 취소" onClose={close} run={() => act('post_finish', { p_post: id, p_status: 'cancelled' })} />
-  if (sheet.k === 'leave') return <Confirm danger title="채팅방을 나갈까요?" body="다시 들어오거나 대화를 볼 수 없어요. 진행 중인 참여가 있으면 나갈 수 없어요." label="나가기" onClose={close} run={async () => { await rpc('room_leave', { p_post: id }); location.replace('#chats') }} />
+  if (sheet.k === 'leave') return <Confirm danger title="채팅방을 나갈까요?" body="다시 들어오거나 대화를 볼 수 없어요. 진행 중인 참여가 있으면 나갈 수 없어요." label="나가기" onClose={close} run={async () => { await rpc('room_leave', { p_post: id }); swap('chats') }} />
   if (!j) return null
-  if (sheet.k === 'quit') return <Confirm danger title={j.slot + ' 참여를 취소할까요?'} body="자리가 다시 열리고, 입력한 배송 정보는 바로 삭제돼요." label="참여 취소" onClose={close} run={async () => { await rpc('join_cancel', { p_join: j.id }); if (mine.length === 1) location.replace('#post/' + id); else await act('room_get', { p_post: id }) }} />
+  if (sheet.k === 'quit') return <Confirm danger title={j.slot + ' 참여를 취소할까요?'} body="자리가 다시 열리고, 입력한 배송 정보는 바로 삭제돼요." label="참여 취소" onClose={close} run={async () => { await rpc('join_cancel', { p_join: j.id }); if (mine.length === 1) swap('post/' + id); else await act('room_get', { p_post: id }) }} />
   if (sheet.k === 'kick') return <Confirm danger title={`${j.nick}님의 참여를 취소할까요?`} body={(j.paid_at || j.reported_at ? '입금했거나 입금을 알린 참여예요. 환불은 직접 해주셔야 해요. ' : '') + `${j.slot} 자리가 다시 열리고 배송 정보가 삭제돼요.`} label="참여 취소" onClose={close} run={() => act('join_cancel', { p_join: j.id })} />
   return <Sheet title="참여자 정보" onClose={close}><div className="person"><Avatar size={40} /><div><b>{j.nick}</b><small>{j.slot} · {won(j.price)} · {progress(j)}</small></div></div>
     {j.phone ? <dl><dt>받으시는 분</dt><dd>{j.recipient}</dd><dt>전화번호</dt><dd>{j.phone}</dd><dt>편의점 지점명</dt><dd>{j.store}</dd><dt>요청사항</dt><dd>{j.request || '없음'}</dd></dl> : <p className="muted">배송 정보가 삭제됐어요.</p>}
