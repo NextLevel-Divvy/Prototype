@@ -1,10 +1,19 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react'
 import { ChevronLeft, UserRound, Crown } from 'lucide-react'
 
 export const won = n => '₩' + Number(n).toLocaleString('ko-KR')
 export const STATUS = { open: '모집중', reserved: '예약중', closed: '모집완료' }
 export const go = h => { location.hash = h }
-export const back = fallback => { history.length > 1 ? history.back() : go(fallback) }
+// 앱 안에서 몇 번째 화면인지 기록해 둡니다. 공유 링크로 바로 들어온 첫 화면에서 뒤로 가면 앱 밖이 아니라 fallback으로 갑니다.
+let depth = history.state?.depth ?? 0
+history.replaceState({ depth }, '')
+addEventListener('hashchange', () => {
+  depth = history.state?.depth ?? depth + 1
+  history.replaceState({ depth }, '')
+})
+// 지금 화면을 기록에 남기지 않고 다른 화면으로 바꿉니다.
+export const swap = h => { if (location.hash.slice(1) !== h) { depth--; location.replace('#' + h) } }
+export const back = fallback => { depth > 0 ? history.back() : swap(fallback) }
 
 export const ago = t => {
   const m = Math.floor((Date.now() - new Date(t)) / 60000)
@@ -20,10 +29,17 @@ export const day = t => new Date(t).toLocaleDateString('ko-KR', { year: 'numeric
 let show
 export const toast = m => show?.(m)
 export function Toaster() {
-  const [m, set] = useState('')
-  const timer = useRef()
-  show = t => { set(t); clearTimeout(timer.current); timer.current = setTimeout(() => set(''), 3200) }
-  return <div className="toast" role="status" hidden={!m}>{m}</div>
+  const [m, set] = useState({ text: '' })
+  const timer = useRef(), box = useRef()
+  show = text => { set({ text }); clearTimeout(timer.current); timer.current = setTimeout(() => set({ text: '' }), 3200) }
+  // 열려 있는 시트(dialog)에 가려지지 않도록 매번 맨 위 레이어로 올립니다.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el.showPopover) return
+    if (el.matches(':popover-open')) el.hidePopover()
+    if (m.text) el.showPopover()
+  }, [m])
+  return <div ref={box} className="toast" role="status" popover="manual" hidden={!m.text}>{m.text}</div>
 }
 
 // 서버 호출 버튼: 처리 중 중복 클릭을 막고 오류를 알려줍니다.
@@ -42,7 +58,8 @@ export function useLoad(fn, deps, every) {
   const reload = useCallback(async () => {
     const n = ++seq.current
     try { const data = await ref.current(); if (n === seq.current) set({ data, error: '' }) }
-    catch (e) { if (n === seq.current) set(o => ({ ...o, error: e.message })) }
+    // 연결이 잠깐 끊기면 이전 화면을 유지하고, 볼 권한이 사라졌으면 비웁니다.
+    catch (e) { if (n === seq.current) set(o => ({ data: /들어갈 수 없/.test(e.message) ? null : o.data, error: e.message })) }
   }, [])
   useEffect(() => {
     set({ data: null, error: '' }); reload()
